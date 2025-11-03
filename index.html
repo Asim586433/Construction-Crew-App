@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Construction Crew App</title>
+    <style>
+        /* Basic Styling for Big Buttons & Mobile-First View */
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f0f0f0;
+        }
+        .screen {
+            display: none;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            max-width: 400px;
+            margin: 0 auto;
+        }
+        .active {
+            display: block;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            font-size: 18px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .clock-in-btn {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .clock-out-btn {
+            background-color: #f44336;
+            color: white;
+        }
+        .photo-btn {
+            background-color: #2196F3;
+            color: white;
+        }
+        #videoPreview, #capturedImage {
+            max-width: 100%;
+            margin-top: 10px;
+        }
+        .nav-btn {
+            background-color: #666;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen" class="screen active">
+        <h2>Construction Crew Login</h2>
+        <p>Use your company Google account.</p>
+        <button onclick="simulateGoogleLogin()">Login with Google</button>
+        <p style="font-size: 0.9em; color: #666;">(Simulation: Click to proceed)</p>
+    </div>
+
+    <!-- Main Clock Screen -->
+    <div id="clockScreen" class="screen">
+        <h2>Welcome, <span id="userName">User</span>!</h2>
+        <p>Your Status: <span id="statusDisplay">Ready to Clock In</span></p>
+        <button id="clockInButton" class="clock-in-btn" onclick="clockIn()">CLOCK IN</button>
+        <button id="clockOutButton" class="clock-out-btn" onclick="clockOut()" disabled>CLOCK OUT</button>
+        <br>
+        <button class="photo-btn" onclick="showMediaScreen()">ADD PHOTO/VIDEO</button>
+        <br>
+        <button class="nav-btn" onclick="showAdminScreen()">Admin Panel</button>
+    </div>
+
+    <!-- Media Capture Screen -->
+    <div id="mediaScreen" class="screen">
+        <h2>Add Photo/Video</h2>
+        <button class="photo-btn" onclick="capturePhoto()">TAKE PHOTO</button>
+        <button class="photo-btn" onclick="captureVideo()">RECORD VIDEO</button>
+        
+        <div id="photoSection" style="display: none;">
+            <video id="videoPreview" autoplay></video>
+            <button onclick="takePicture()">CAPTURE PICTURE</button>
+            <canvas id="canvas" style="display: none;"></canvas>
+            <img id="capturedImage" alt="Captured Image">
+            <br>
+            <button onclick="uploadMedia('photo')">UPLOAD PHOTO</button>
+        </div>
+
+        <div id="videoSection" style="display: none;">
+            <video id="videoRecorder" autoplay></video>
+            <button id="startRecording" onclick="startRecording()">START RECORDING</button>
+            <button id="stopRecording" onclick="stopRecording()" disabled>STOP RECORDING</button>
+            <video id="recordedVideo" controls style="display: none;"></video>
+            <br>
+            <button onclick="uploadMedia('video')" style="display: none;" id="uploadVideoBtn">UPLOAD VIDEO</button>
+        </div>
+
+        <br>
+        <button class="nav-btn" onclick="goBack()">Back to Clock</button>
+    </div>
+
+    <!-- Admin Screen -->
+    <div id="adminScreen" class="screen">
+        <h2>Admin Panel</h2>
+        <button onclick="exportCSV()">EXPORT TIMESHEET CSV</button>
+        <button onclick="manageWorkers()">MANAGE WORKERS</button>
+        <button onclick="manageJobSites()">MANAGE JOB SITES</button>
+        <div id="exportResult" style="margin-top: 10px;"></div>
+        <br>
+        <button class="nav-btn" onclick="goBack()">Back to Clock</button>
+    </div>
+
+    <script>
+        // ========== STATE MANAGEMENT ==========
+        let currentUser = null;
+        let clockStatus = 'out'; // 'in' or 'out'
+        let mediaRecorder;
+        let recordedChunks = [];
+        let currentStream = null;
+
+        // ========== SCREEN NAVIGATION ==========
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.classList.remove('active');
+            });
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function goBack() {
+            showScreen('clockScreen');
+        }
+
+        // ========== AUTHENTICATION ==========
+        function simulateGoogleLogin() {
+            // In a real app, this would use Google OAuth
+            currentUser = { name: "John Doe", email: "john@construction.com" };
+            document.getElementById('userName').textContent = currentUser.name;
+            showScreen('clockScreen');
+            console.log("Simulated Login: User logged in.");
+        }
+
+        // ========== CLOCK IN/OUT LOGIC ==========
+        function clockIn() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        // Simulate GPS check at job site
+                        const isAtJobSite = simulateGPSCheck(position.coords.latitude, position.coords.longitude);
+                        if (isAtJobSite) {
+                            clockStatus = 'in';
+                            document.getElementById('statusDisplay').textContent = `Clocked In at Job Site`;
+                            document.getElementById('clockInButton').disabled = true;
+                            document.getElementById('clockOutButton').disabled = false;
+                            logTimeEvent('clock-in', position);
+                            alert("Clocked In Successfully at Job Site!");
+                        } else {
+                            alert("Error: You are not at a designated job site.");
+                        }
+                    },
+                    (error) => {
+                        console.error("Geolocation error:", error);
+                        alert("Error: Could not retrieve your location. Please enable GPS.");
+                    }
+                );
+            } else {
+                alert("Geolocation is not supported by this browser.");
+            }
+        }
+
+        function clockOut() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const isAtJobSite = simulateGPSCheck(position.coords.latitude, position.coords.longitude);
+                        clockStatus = 'out';
+                        document.getElementById('statusDisplay').textContent = `Clocked Out`;
+                        document.getElementById('clockInButton').disabled = false;
+                        document.getElementById('clockOutButton').disabled = true;
+                        logTimeEvent('clock-out', position);
+                        alert("Clocked Out Successfully!");
+                    },
+                    (error) => {
+                        console.error("Geolocation error:", error);
+                        alert("Error: Could not retrieve your location.");
+                    }
+                );
+            } else {
+                alert("Geolocation is not supported.");
+            }
+        }
+
+        function simulateGPSCheck(lat, lng) {
+            // Simulated job site coordinates
+            const jobSiteLat = 40.7128;
+            const jobSiteLng = -74.0060;
+            const radius = 0.01; // Very small radius for simulation
+
+            const distance = Math.sqrt(Math.pow(lat - jobSiteLat, 2) + Math.pow(lng - jobSiteLng, 2));
+            return distance < radius;
+        }
+
+        function logTimeEvent(eventType, position) {
+            const logEntry = {
+                user: currentUser.name,
+                event: eventType,
+                timestamp: new Date().toISOString(),
+                location: { lat: position.coords.latitude, lng: position.coords.longitude }
+            };
+            // In a real app, this would be sent to a server
+            console.log("Time Event Logged:", logEntry);
+        }
+
+        // ========== MEDIA CAPTURE ==========
+        function showMediaScreen() {
+            showScreen('mediaScreen');
+            // Reset media sections
+            document.getElementById('photoSection').style.display = 'none';
+            document.getElementById('videoSection').style.display = 'none';
+        }
+
+        function capturePhoto() {
+            document.getElementById('photoSection').style.display = 'block';
+            document.getElementById('videoSection').style.display = 'none';
+            
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                stopAllMediaTracks(); // Stop any previous streams
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(stream => {
+                        currentStream = stream;
+                        const videoPreview = document.getElementById('videoPreview');
+                        videoPreview.srcObject = stream;
+                    })
+                    .catch(error => {
+                        console.error("Camera error:", error);
+                        alert("Could not access the camera.");
+                    });
+            }
+        }
+
+        function takePicture() {
+            const video = document.getElementById('videoPreview');
+            const canvas = document.getElementById('canvas');
+            const context = canvas.getContext('2d');
+            const capturedImage = document.getElementById('capturedImage');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const imageDataUrl = canvas.toDataURL('image/png');
+            capturedImage.src = imageDataUrl;
+            capturedImage.style.display = 'block';
+
+            // Stop the video stream after capturing
+            stopAllMediaTracks();
+        }
+
+        function captureVideo() {
+            document.getElementById('videoSection').style.display = 'block';
+            document.getElementById('photoSection').style.display = 'none';
+
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                stopAllMediaTracks();
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(stream => {
+                        currentStream = stream;
+                        const videoRecorder = document.getElementById('videoRecorder');
+                        videoRecorder.srcObject = stream;
+
+                        // Setup MediaRecorder
+                        mediaRecorder = new MediaRecorder(stream);
+                        recordedChunks = [];
+
+                        mediaRecorder.ondataavailable = (event) => {
+                            if (event.data.size > 0) {
+                                recordedChunks.push(event.data);
+                            }
+                        };
+
+                        mediaRecorder.onstop = () => {
+                            const recordedBlob = new Blob(recordedChunks, { type: 'video/webm' });
+                            const recordedVideo = document.getElementById('recordedVideo');
+                            recordedVideo.src = URL.createObjectURL(recordedBlob);
+                            recordedVideo.style.display = 'block';
+                            document.getElementById('uploadVideoBtn').style.display = 'block';
+                        };
+                    })
+                    .catch(error => {
+                        console.error("Camera error:", error);
+                        alert("Could not access the camera.");
+                    });
+            }
+        }
+
+        function startRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'inactive') {
+                mediaRecorder.start();
+                document.getElementById('startRecording').disabled = true;
+                document.getElementById('stopRecording').disabled = false;
+                console.log("Recording started...");
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                document.getElementById('startRecording').disabled = false;
+                document.getElementById('stopRecording').disabled = true;
+                console.log("Recording stopped.");
+                stopAllMediaTracks();
+            }
+        }
+
+        function stopAllMediaTracks() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+        }
+
+        function uploadMedia(type) {
+            // In a real app, this would upload to Google Drive via a server
+            alert(`Simulating upload of ${type} to Google Drive...`);
+            console.log(`${type} uploaded to Google Drive simulation.`);
+            goBack();
+        }
+
+        // ========== ADMIN FUNCTIONS ==========
+        function showAdminScreen() {
+            showScreen('adminScreen');
+        }
+
+        function exportCSV() {
+            // Simulate CSV export
+            const csvData = "User,Event,Timestamp,Latitude,Longitude\nJohn Doe,clock-in,2023-10-01T08:00:00Z,40.7128,-74.0060";
+            const blob = new Blob([csvData], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'timesheet_export.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            document.getElementById('exportResult').innerHTML = "<p style='color: green;'>CSV exported successfully!</p>";
+            console.log("CSV export simulation complete.");
+        }
+
+        function manageWorkers() {
+            alert("This would open the worker management interface.");
+        }
+
+        function manageJobSites() {
+            alert("This would open the job site management interface.");
+        }
+
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log("Construction Crew App Initialized.");
+        });
+    </script>
+</body>
+</html>
